@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amortiguador de masa suspendida</title>
+<meta name="claude:search" content="Simulación interactiva de un amortiguador sísmico de masa suspendida (péndulo dentro de un edificio) que muestra la transformación entre energía potencial gravitatoria y energía cinética. Se ajustan masa, altura inicial, longitud del cable, gravedad y pérdida de energía, y se ven en una sola pantalla la animación, las gráficas de energía y de rapidez contra altura, las ecuaciones, los datos en tiempo real, la comparación de dos escenarios y la validación física.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Nunito:wght@400;600;700&display=swap">
+<style>
+/* VOICE: laboratorio de física para exponer en clase, claro y sin adornos.
+   IDEA: tablero de instrumentos de un edificio: la masa del amortiguador colgando y sus medidores de energía.
+   PICTURE: corte del último piso con la masa oscilando, su arco, h y el vector velocidad; barras K, U, E al lado.
+   COLOUR and TYPE: misma paleta y letras del Tiro de Baloncesto 2D (Oswald + Nunito), K naranja, U azul, E oscuro.
+   LAYOUT: escenario fijo 1600×900 escalado a la ventana: todo visible sin scroll al proyectar. */
+:root{
+  --bg:#f3f6f4; --fg:#1b2a2e; --muted:#5d6f74; --panel:#fff; --line:#d5dfdc;
+  --accent:#e5641a; --g:#8a3ffc; --T:#0f7f8c; --K:#e5641a; --U:#1f5fbf; --E:#1b2a2e; --v:#1f9a4e; --num:#8a3ffc; --cmp:#c99a00;
+  --sky1:#bfe0ee; --sky2:#e9f4f8; --conc:#b9c1c3; --conc2:#8f999c; --steel:#56626a;
+  --ok:#1f9a4e; --bad:#d62828;
+  --display:"Oswald","Arial Narrow",sans-serif; --body:"Nunito","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#111a1d; --fg:#e8eff0; --muted:#95a8ad; --panel:#1a2529; --line:#2c3b40;
+  --accent:#ff7a33; --g:#b08cff; --T:#4fd1dd; --K:#ff7a33; --U:#5c9bff; --E:#e8eff0; --v:#3fd37a; --num:#b08cff; --cmp:#ffd84a;
+  --sky1:#1c3442; --sky2:#203b48; --conc:#4a5558; --conc2:#384245; --steel:#9fb0b8; --ok:#3fd37a; --bad:#ff5c5c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111a1d; --fg:#e8eff0; --muted:#95a8ad; --panel:#1a2529; --line:#2c3b40;
+  --accent:#ff7a33; --g:#b08cff; --T:#4fd1dd; --K:#ff7a33; --U:#5c9bff; --E:#e8eff0; --v:#3fd37a; --num:#b08cff; --cmp:#ffd84a;
+  --sky1:#1c3442; --sky2:#203b48; --conc:#4a5558; --conc2:#384245; --steel:#9fb0b8; --ok:#3fd37a; --bad:#ff5c5c; color-scheme:dark}
+:root[data-theme="light"]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:13.5px;line-height:1.35}
+/* Escenario fijo 1600×900 que se escala para caber en la ventana */
+.stage{width:1600px;height:900px;padding:10px 14px;display:flex;flex-direction:column;gap:8px;transform-origin:0 0}
+html.fit,html.fit body{height:100%;overflow:hidden}
+html.fit .stage{position:absolute;left:0;top:0}
+.hdr{display:flex;align-items:baseline;gap:14px}
+h1{font-family:var(--display);font-weight:600;font-size:26px;margin:0;letter-spacing:.01em}
+.sub{color:var(--muted);margin:0;font-size:13px}
+h2{font-family:var(--display);font-weight:500;font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.layout{flex:1;min-height:0;display:grid;gap:8px;grid-template-columns:250px 610px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 330px;
+  grid-template-areas:"ctl scene graphs" "ctl bottom bottom"}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;overflow:hidden}
+.scene{grid-area:scene;padding:5px;display:flex;flex-direction:column}
+.cw{position:relative;flex:1;min-height:0}.cw>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scene canvas{border-radius:7px}
+.scene .legend{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;gap:3px 9px;height:19px;flex:none}
+#sceneState{min-width:205px;text-align:right;font-weight:700}
+.graphs{grid-area:graphs;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:8px;min-height:0}
+.graphs .panel{display:flex;flex-direction:column}
+.ghead{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+.ghead h2{margin:0}
+.tabs{display:flex;gap:4px;margin-left:auto}
+.bottom{grid-area:bottom;display:grid;gap:8px;grid-template-columns:244px 272px minmax(0,1fr) 354px}
+.ctl{grid-area:ctl;display:flex;flex-direction:column;gap:7px}
+.ctl h2{margin:6px 0 0;font-size:13px}.ctl h2:first-child{margin-top:0}
+.row{display:grid;grid-template-columns:1fr 64px;gap:2px 8px;align-items:center}
+.row label{grid-column:1/-1;display:flex;justify-content:space-between;font-weight:700;font-size:12.5px}
+.row label span{color:var(--muted);font-weight:400}
+.derived{font-size:11.5px;color:var(--muted);margin-top:-3px}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+input[type=number]{width:100%;padding:2px 5px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:12.5px;font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:5px}
+button{font:inherit;font-weight:700;padding:5px 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer;font-size:12.5px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.small{padding:3px 7px;font-size:11.5px;font-weight:600}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.scrub label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+.info{font-size:11.5px;color:var(--muted)}
+.data{display:grid;grid-template-columns:1fr 1fr;gap:1px 12px;font-variant-numeric:tabular-nums;font-size:12.5px}
+.data div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:1px 0}
+.data b{font-weight:700}
+.phase{margin-top:6px;padding:4px 8px;border-radius:8px;background:var(--bg);font-weight:700;text-align:center;font-family:var(--display);font-size:14.5px;letter-spacing:.03em}
+.eq{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.4px;line-height:1.5;white-space:pre-wrap}
+.eq .c{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:11.8px}
+th,td{text-align:right;padding:2px 3px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--muted);font-size:11.3px}
+tr.hl td{background:color-mix(in srgb,var(--v) 16%,transparent);font-weight:700}
+.chk{display:flex;justify-content:space-between;gap:8px;white-space:nowrap;font-size:12.3px;padding:2px 0;border-bottom:1px dashed var(--line)}
+.chk b.ok{color:var(--ok)}.chk b.bad{color:var(--bad)}
+.why{font-size:11.4px;margin-top:5px;line-height:1.33}
+.concl{font-size:11.6px;margin-top:5px;padding:4px 7px;border-radius:7px;background:var(--bg)}
+.vstat{margin-top:5px;padding:3px 8px;border-radius:7px;background:var(--bg);font-weight:700;font-size:12.3px;text-align:center}
+.legend{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:11.5px;color:var(--muted);padding:3px 4px 0}
+.legend i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:4px;border-radius:2px}
+.legend i.d{background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 7px)!important;height:2px}
+/* Pantallas angostas (celular): se apila y se permite scroll */
+@media (max-width:899px){
+  .stage{width:auto;height:auto;transform:none!important}
+  .layout{grid-template-columns:1fr;grid-template-rows:none;grid-template-areas:"scene" "ctl" "graphs" "bottom"}
+  .scene .cw{height:300px;flex:none}.graphs{grid-template-rows:260px 260px}
+  .bottom{grid-template-columns:1fr}.hdr{flex-wrap:wrap}
+  input[type=number]{font-size:16px}
+  .bottom .panel{overflow-x:auto}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="stage" id="stage">
+<div class="hdr"><h1>Amortiguador sísmico de masa suspendida</h1><p class="sub">Caso 2 · Grupo 2 · Conservación de la energía: la masa cuelga del último piso y transforma U = mgh en K = ½mv² al oscilar.</p></div>
+<div class="layout">
+
+<div class="panel ctl">
+  <h2>Parámetros</h2>
+  <div class="row"><label for="r_m">Masa suspendida m <span>kg</span></label><input type="range" id="r_m" min="50" max="2000" step="10" value="500"><input type="number" id="n_m" min="50" max="2000" step="10" value="500"></div>
+  <div class="row"><label for="r_h0">Altura inicial h₀ <span>m</span></label><input type="range" id="r_h0" min="0.05" max="3" step="0.01" value="0.5"><input type="number" id="n_h0" min="0.05" max="3" step="0.01" value="0.5"></div>
+  <div class="derived" id="amp">Amplitud: θ₀ = 0° · x₀ = 0 m</div>
+  <div class="row"><label for="r_L">Longitud del cable L <span>m</span></label><input type="range" id="r_L" min="1" max="10" step="0.1" value="4"><input type="number" id="n_L" min="1" max="10" step="0.1" value="4"></div>
+  <div class="row"><label for="r_g">Gravedad g <span>m/s²</span></label><input type="range" id="r_g" min="1" max="20" step="0.01" value="9.81"><input type="number" id="n_g" min="1" max="20" step="0.01" value="9.81"></div>
+  <div class="row"><label for="r_b">Pérdida de energía b <span>s⁻¹</span></label><input type="range" id="r_b" min="0" max="0.5" step="0.01" value="0"><input type="number" id="n_b" min="0" max="0.5" step="0.01" value="0"></div>
+  <div class="derived" id="bnote">b = 0: modelo ideal, sin pérdida</div>
+  <h2>Animación</h2>
+  <div class="btns"><button class="primary" id="b_go">Soltar</button><button id="b_pause">Pausa</button><button id="b_reset">Reiniciar</button><button id="b_low" title="Detener la animación en el punto más bajo de la primera bajada">Ir a v máx</button><button id="b_ext" title="Detener la animación en el primer extremo, donde la masa se detiene un instante">Ir a v = 0</button></div>
+  <div class="btns" id="speeds"><span class="info" style="align-self:center">Velocidad</span><button class="small" data-s="0.25">0.25x</button><button class="small" data-s="0.5">0.5x</button><button class="small" data-s="1" aria-pressed="true">1x</button></div>
+  <div class="scrub"><label for="r_t"><span>Tiempo</span><span id="l_t">0.00 s</span></label><input type="range" id="r_t" min="0" max="1" step="0.001" value="0" title="La barra se imanta al punto de v máx y al primer extremo (v = 0)"></div>
+  <h2>Comparar escenarios</h2>
+  <div class="btns"><button id="b_save">Guardar como A</button><button id="b_clr">Limpiar A</button></div>
+  <div class="info" id="cmpinfo">Guardá el escenario A, cambiá la altura o la masa y comparalo con el actual (B).</div>
+  <div class="btns"><button class="small" data-pre="h2">B: doble altura</button><button class="small" data-pre="m2">B: doble masa</button></div>
+  <h2>Casos límite</h2>
+  <div class="btns"><button class="small" data-pre="def">Valores por defecto</button><button class="small" data-pre="small">Amplitud pequeña</button><button class="small" data-pre="big">Amplitud grande</button><button class="small" data-pre="loss">Con pérdida</button><button class="small" data-pre="moon">Luna</button></div>
+  <div class="info" style="margin-top:auto">Supuestos: masa puntual, cable inextensible y sin masa, edificio fijo, sin aire. b: disipación simplificada (fuerza proporcional a −v).</div>
+</div>
+
+<div class="panel scene"><div class="cw"><canvas id="scene" aria-label="Animación de la masa suspendida dentro del edificio"></canvas></div>
+  <div class="legend"><span><i style="background:var(--K)"></i>K cinética</span><span><i style="background:var(--U)"></i>U potencial</span><span><i style="background:var(--E)"></i>E = K + U</span><span><i style="background:var(--v)"></i>v</span><span><i style="background:var(--g)"></i>peso mg</span><span><i style="background:var(--T)"></i>tensión T</span><span style="margin-left:auto" id="sceneState"></span></div>
+</div>
+
+<div class="graphs">
+  <div class="panel"><div class="ghead"><h2>Energía vs <span id="g1x">tiempo</span></h2><div class="tabs"><button class="small" data-ax="t" aria-selected="true">vs t</button><button class="small" data-ax="x" aria-selected="false">vs posición x</button></div></div>
+    <div class="cw"><canvas id="g1"></canvas></div>
+    <div class="legend"><span><i style="background:var(--K)"></i>K</span><span><i style="background:var(--U)"></i>U</span><span><i style="background:var(--E)"></i>E</span><span style="color:var(--cmp)"><i class="d"></i>escenario A</span></div></div>
+  <div class="panel"><div class="ghead"><h2>Rapidez de la masa vs altura</h2></div>
+    <div class="cw"><canvas id="g2"></canvas></div>
+    <div class="legend"><span><i style="background:var(--fg)"></i>teórica v = √(2g(h₀ − h))</span><span style="color:var(--num)"><i class="d"></i>simulación (RK4)</span><span style="color:var(--cmp)"><i class="d"></i>escenario A</span></div></div>
+</div>
+
+<div class="bottom">
+  <div class="panel"><h2>Datos en tiempo real</h2>
+    <div class="data">
+      <div><span>t</span><b id="d_t">—</b></div><div><span>θ</span><b id="d_th">—</b></div>
+      <div><span>x</span><b id="d_x">—</b></div><div><span>h</span><b id="d_h">—</b></div>
+      <div><span>v</span><b id="d_v">—</b></div><div><span>aₜ</span><b id="d_a">—</b></div>
+      <div><span>K</span><b id="d_K">—</b></div><div><span>U</span><b id="d_U">—</b></div>
+      <div><span>E total</span><b id="d_E">—</b></div><div><span>ΔE / E₀</span><b id="d_dE">—</b></div>
+      <div><span>K / E</span><b id="d_kp">—</b></div><div><span>U / E</span><b id="d_up">—</b></div>
+      <div><span>tensión T</span><b id="d_T">—</b></div><div><span>E perdida</span><b id="d_lost">—</b></div>
+    </div>
+    <div class="phase" id="phase">LISTA PARA SOLTAR</div>
+  </div>
+  <div class="panel"><h2>Ecuaciones del modelo</h2><div class="eq" id="eq"></div></div>
+  <div class="panel"><h2>Energía en puntos de la primera bajada</h2>
+    <table><thead><tr><th>Punto</th><th>h (m)</th><th>U (J)</th><th>K (J)</th><th>E (J)</th><th>v (m/s)</th><th>v teór. (m/s)</th></tr></thead><tbody id="pts" style="font-size:11.4px"></tbody></table>
+    <h2 style="margin-top:8px">Escenario A vs actual B</h2>
+    <table><thead><tr><th>Escenario</th><th>m (kg)</th><th>h₀ (m)</th><th>E₀ (J)</th><th>v máx (m/s)</th><th>K máx (J)</th><th>T (s)</th></tr></thead><tbody id="cmp"></tbody></table>
+    <div class="concl" id="concl"></div>
+  </div>
+  <div class="panel"><h2>Validación física</h2>
+    <table><thead><tr><th>Magnitud</th><th>Teórico (ideal)</th><th>Simulado (RK4)</th><th>Dif.</th></tr></thead><tbody id="val"></tbody></table>
+    <div class="vstat" id="vstat"></div>
+    <div class="why" id="why"></div>
+  </div>
+</div>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const f=(x,d=2)=>(Math.abs(x)<0.5*10**-d?0:x).toFixed(d);
+
+/* =====================================================================
+   AMORTIGUADOR SÍSMICO DE MASA SUSPENDIDA: conservación de la energía
+   Estructura del código (igual que la simulación del tiro de baloncesto):
+     1. Parámetros que controla el usuario
+     2. Modelo físico: ecuación del péndulo integrada con RK4 + valores teóricos
+     3. Lienzos nítidos (canvas) y utilidades de dibujo
+     4. Escena: corte del último piso con la masa, vectores y barras de energía
+     5. Gráficas: energía vs t o x, rapidez vs altura
+     6. Paneles: datos en tiempo real, ecuaciones, puntos, comparación, validación
+     7. Controles: sliders, botones, casos
+     8. Bucle de animación
+   ===================================================================== */
+/* ---------- Escalado: escenario fijo que cabe en la ventana ---------- */
+let S=1;
+function fit(){
+  const st=$('stage');
+  if(innerWidth>=900){document.documentElement.classList.add('fit');S=Math.min(innerWidth/1600,innerHeight/900);
+    st.style.transform=`translate(${(innerWidth-1600*S)/2}px,${(innerHeight-900*S)/2}px) scale(${S})`;}
+  else{document.documentElement.classList.remove('fit');S=1;st.style.transform='';}
+}
+
+/* ---------- 1. Parámetros ---------- */
+const P={m:500,h0:0.5,L:4,g:9.81,b:0};
+const keys=['m','h0','L','g','b'];
+
+/* ---------- 2. Modelo físico ----------
+   Péndulo: θ'' = −(g/L)·sen θ − b·θ'   (b = pérdida simplificada, fuerza ∝ −v)
+   x = L·sen θ ; h = L·(1 − cos θ) ; v = L·|θ'| ; K = ½mv² ; U = mgh ; E = K + U
+   Integración RK4 con Δt = 0,001 s; se guarda un dato cada 0,01 s. */
+function simulate(p){
+  const th0=Math.acos(1-p.h0/p.L);                      // amplitud angular: de h₀ = L(1 − cos θ₀)
+  const T0=2*Math.PI*Math.sqrt(p.L/p.g);                // periodo para ángulo pequeño
+  const Tth=T0*(1+th0*th0/16+11*th0**4/3072);           // periodo teórico con la corrección por amplitud
+  const tEnd=Math.min(40,Math.max(6,4*Tth)), dt=0.001, every=10, DT=dt*every;
+  // Lo único que "sabe" la computadora: la aceleración angular del péndulo (2.ª ley de Newton en la dirección tangente)
+  const acc=(th,w)=>-(p.g/p.L)*Math.sin(th)-p.b*w;
+  // Estado completo a partir de (t, θ, ω): aquí se calculan K, U y E con la rapidez y la altura que resultan de integrar
+  const state=(t,th,w)=>{const h=p.L*(1-Math.cos(th)),v=p.L*Math.abs(w),K=0.5*p.m*v*v,U=p.m*p.g*h;
+    return {t,th,x:p.L*Math.sin(th),h,v,a:p.L*acc(th,w),K,U,E:K+U,T:p.m*(p.g*Math.cos(th)+v*v/p.L)};}; // tensión: T − mg·cos θ = m·v²/L
+  const keys=['t','th','x','h','v','a','K','U','E','T'],R={};keys.forEach(k=>R[k]=[]);
+  const put=(i,s)=>keys.forEach(k=>R[k][i]=s[k]);
+  // Un paso de Runge-Kutta de orden 4: cuatro evaluaciones de la pendiente y promedio ponderado (1, 2, 2, 1)/6
+  const rk4=(th,w,h)=>{
+    const k1t=w,k1w=acc(th,w),k2t=w+h/2*k1w,k2w=acc(th+h/2*k1t,w+h/2*k1w),
+          k3t=w+h/2*k2w,k3w=acc(th+h/2*k2t,w+h/2*k2w),k4t=w+h*k3w,k4w=acc(th+h*k3t,w+h*k3w);
+    return [th+h/6*(k1t+2*k2t+2*k3t+k4t),w+h/6*(k1w+2*k2w+2*k3w+k4w)];};
+  let th=th0,w=0;put(0,state(0,th,w));
+  const zc=[];let bottom=null,extreme=null,vpk=null;    // pasos por el punto más bajo, primer extremo y rapidez máxima
+  const n=Math.round(tEnd/dt);
+  for(let i=1;i<=n;i++){
+    const th1=th,w1=w;[th,w]=rk4(th,w,dt);
+    // θ cambia de signo: la masa pasó por el punto más bajo. Se avanza solo la fracción del paso que falta para llegar a θ = 0
+    if(th1*th<=0&&th1!==0){const fr=th1/(th1-th);zc.push((i-1+fr)*dt);if(!bottom)bottom=state((i-1+fr)*dt,0,rk4(th1,w1,fr*dt)[1]);}
+    // ω cambia de signo: la masa llegó a un extremo y se detiene un instante (ω = 0)
+    if(!extreme&&w1*w<=0&&w1!==0){const fr=w1/(w1-w);extreme=state((i-1+fr)*dt,rk4(th1,w1,fr*dt)[0],0);}
+    // rapidez máxima antes del primer extremo
+    if(!extreme&&(!vpk||p.L*Math.abs(w)>vpk.v))vpk=state(i*dt,th,w);
+    if(i%every===0)put(i/every,state(i*dt,th,w));
+  }
+  const N=R.t.length,at=s=>Math.max(1,Math.min(N-2,Math.round(s.t/DT)));
+  if(!bottom)bottom=vpk;if(!extreme)extreme=state(tEnd,th,w);
+  const vm=bottom.v>=vpk.v*(1-1e-6)?bottom:vpk;                  // sin pérdida, la rapidez máxima está justo en el punto más bajo
+  // Los instantes clave se guardan exactos en la muestra más cercana, para que en pantalla se lea v = 0.00 y h = 0.000
+  const ib=at(bottom),iv=at(vm),ie=at(extreme);put(ib,bottom);put(iv,vm);put(ie,extreme);
+  const Tsim=zc.length>=3?zc[2]-zc[0]:NaN;              // periodo: tiempo entre dos pasos por el punto más bajo en el mismo sentido
+  let dEmax=0;for(const e of R.E)dEmax=Math.max(dEmax,Math.abs(e-R.E[0]));
+  return {...R,p:{...p},th0,T0,Tth,Tsim,iv,ib,ie,zc,vm,low:bottom,E0:R.E[0],dEmax,vth:Math.sqrt(2*p.g*p.h0),n:N,DT};
+}
+// valores en la primera bajada a una altura dada (interpolación)
+function atHeight(R,hT){
+  const end=R.ib;for(let i=1;i<=end;i++)if(R.h[i]<=hT){const fr=(R.h[i-1]-hT)/(R.h[i-1]-R.h[i]||1),L=(a)=>a[i-1]+fr*(a[i]-a[i-1]);return {h:hT,U:L(R.U),K:L(R.K),E:L(R.E),v:L(R.v)};}
+  return R.low; // punto más bajo (h = 0)
+}
+
+let R=simulate(P),A=null,idx=0,playing=false,speed=1,simT=0,last=0,axis='t';
+
+/* ---------- 3. Lienzos nítidos ---------- */
+function prep(cv){const w=cv.clientWidth,h=cv.clientHeight,d=(devicePixelRatio||1)*S;
+  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d);}
+  const c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);return [c,w,h];}
+function arrow(c,x1,y1,x2,y2,col,lw=3){const a=Math.atan2(y2-y1,x2-x1),hl=9;c.strokeStyle=col;c.fillStyle=col;c.lineWidth=lw;
+  c.beginPath();c.moveTo(x1,y1);c.lineTo(x2-hl*0.6*Math.cos(a),y2-hl*0.6*Math.sin(a));c.stroke();
+  c.beginPath();c.moveTo(x2,y2);c.lineTo(x2-hl*Math.cos(a-0.4),y2-hl*Math.sin(a-0.4));c.lineTo(x2-hl*Math.cos(a+0.4),y2-hl*Math.sin(a+0.4));c.closePath();c.fill();}
+
+/* ---------- 4. Escena: corte del último piso del edificio ---------- */
+function drawScene(){
+  const [c,W,H]=prep($('scene'));const p=R.p,i=idx;
+  const barW=150,area=W-barW;
+  // cielo por las ventanas
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,css('--sky1'));g.addColorStop(1,css('--sky2'));c.fillStyle=g;c.fillRect(0,0,W,H);
+  // ciudad a lo lejos (solo decorativo)
+  c.fillStyle=css('--conc2');c.globalAlpha=.28;[[.06,.5],[.14,.32],[.22,.62],[.33,.4],[.45,.55],[.56,.3],[.66,.66],[.77,.42],[.87,.58]].forEach(([fx,fh])=>c.fillRect(fx*W,H-34-fh*(H*0.45),W*0.07,fh*(H*0.45)));c.globalAlpha=1;
+  // estructura: losa de techo, columnas, losa de piso
+  const top=26,floorY=H-34;c.fillStyle=css('--conc');
+  c.fillRect(0,0,area,top);c.fillRect(0,floorY,area,H-floorY);c.fillRect(0,0,22,H);c.fillRect(area-22,0,22,H);
+  c.fillStyle=css('--conc2');c.fillRect(0,top-4,area,4);c.fillRect(0,floorY,area,4);
+  for(let k=0;k<3;k++){c.fillRect(22,top+30+k*((floorY-top-40)/3),6,(floorY-top-40)/3-30);c.fillRect(area-28,top+30+k*((floorY-top-40)/3),6,(floorY-top-40)/3-30);}
+  // escala: píxeles por metro
+  const Lm=Math.max(p.L,A?A.p.L:0),xm=Math.max(p.L*Math.sin(R.th0),A?A.p.L*Math.sin(A.th0):0,0.25*Lm);
+  const ppm=Math.min((floorY-top-50)/Lm,(area-110)/(2*xm));
+  const px=area/2,py=top;const Y0=py+p.L*ppm; // punto más bajo
+  const rad0=Math.max(12,Math.min(34,9*Math.cbrt(p.m/50))); // radio dibujado de la masa: volumen ∝ m, así que radio ∝ ∛m (solo visual)
+  // soporte
+  c.fillStyle=css('--steel');c.fillRect(px-34,top-2,68,8);c.beginPath();c.arc(px,py+6,5,0,7);c.fill();
+  // arco recorrido
+  c.setLineDash([5,5]);c.strokeStyle=css('--muted');c.lineWidth=1.3;c.beginPath();c.arc(px,py+6,p.L*ppm,Math.PI/2-R.th0,Math.PI/2+R.th0);c.stroke();
+  // líneas de referencia h = 0 y h = h0
+  const yh0=Y0-p.h0*ppm;c.strokeStyle=css('--U');c.beginPath();c.moveTo(40,yh0+6);c.lineTo(area-40,yh0+6);c.stroke();
+  c.strokeStyle=css('--fg');c.globalAlpha=.5;c.beginPath();c.moveTo(40,Y0+6);c.lineTo(area-40,Y0+6);c.stroke();c.globalAlpha=1;c.setLineDash([]);
+  c.font='600 12px Nunito,sans-serif';c.fillStyle=css('--U');c.textAlign='center';c.fillText('h₀ = '+f(p.h0)+' m',px-p.L*Math.sin(R.th0)*ppm*0.5,yh0);c.textAlign='left';
+  c.fillStyle=css('--fg');c.textAlign='center';c.fillText('h = 0 (U mín, v máx)',px,Y0+6+rad0+16);c.textAlign='left';
+  // estela
+  c.fillStyle=css('--num');for(let k=Math.max(0,i-60);k<i;k+=3){c.globalAlpha=(k-(i-60))/90;c.beginPath();c.arc(px+R.x[k]*ppm,Y0-R.h[k]*ppm+6,2.2,0,7);c.fill();}c.globalAlpha=1;
+  // cable y masa
+  const mx=px+R.x[i]*ppm,my=Y0-R.h[i]*ppm+6;const rad=rad0;
+  c.strokeStyle=css('--steel');c.lineWidth=2.5;c.beginPath();c.moveTo(px,py+6);c.lineTo(mx,my);c.stroke();
+  const mg=c.createRadialGradient(mx-rad*.35,my-rad*.4,rad*.1,mx,my,rad);mg.addColorStop(0,'#d6dde0');mg.addColorStop(.55,'#6d7a80');mg.addColorStop(1,'#33393d');
+  c.fillStyle=mg;c.beginPath();c.arc(mx,my,rad,0,7);c.fill();
+  c.fillStyle='#fff';c.font='700 11px Nunito,sans-serif';c.textAlign='center';c.fillText(f(p.m,0)+' kg',mx,my+4);
+  // altura h actual (cota)
+  {const right=R.x[i]<0,cx=right?area-44:44;c.strokeStyle=css('--U');c.lineWidth=1.5; // la cota va en el lado opuesto a la masa para no taparla
+    if(R.h[i]>0.004){c.setLineDash([2,3]);c.globalAlpha=.55;c.beginPath();c.moveTo(mx,my);c.lineTo(cx,my);c.stroke();c.setLineDash([]);c.globalAlpha=1;
+      c.beginPath();c.moveTo(cx,my);c.lineTo(cx,Y0+6);c.moveTo(cx-4,my);c.lineTo(cx+4,my);c.moveTo(cx-4,Y0+6);c.lineTo(cx+4,Y0+6);c.stroke();
+      c.font='700 12px Nunito,sans-serif';c.fillStyle=css('--U');c.textAlign=right?'right':'left';c.fillText('h',cx+(right?-7:7),(my+Y0+6)/2+4);c.font='600 12px Nunito,sans-serif';}}
+  // vector velocidad (tangente al arco)
+  const th=R.th[i],sgn=i>0?Math.sign(R.th[i]-R.th[i-1]):0;
+  if(R.v[i]>1e-3&&sgn){const vs=Math.min(90,R.v[i]/Math.max(R.vth,0.01)*80+6);
+    const ux=Math.cos(th)*sgn,uy=Math.sin(th)*sgn; // tangente al arco: (cos θ, sen θ) en el sentido del movimiento; en pantalla y crece hacia abajo, por eso abajo se resta uy
+    arrow(c,mx,my,mx+ux*(vs+rad),my-uy*(vs+rad),css('--v'));
+    c.fillStyle=css('--v');c.textAlign='center';c.font='700 13px Nunito,sans-serif';c.fillText('v',mx+ux*(vs+rad+10),my-uy*(vs+rad+10)+4);c.font='600 12px Nunito,sans-serif';}
+  // fuerzas sobre la masa: peso mg (siempre hacia abajo) y tensión T (a lo largo del cable)
+  const fs=46/(p.m*p.g);const Tm=R.T[i];
+  arrow(c,mx,my+rad,mx,my+rad+p.m*p.g*fs,css('--g'),2.5);c.fillStyle=css('--g');c.textAlign='left';c.fillText('mg',mx+5,my+rad+p.m*p.g*fs);
+  const ux2=(px-mx)/Math.hypot(px-mx,py+6-my),uy2=(py+6-my)/Math.hypot(px-mx,py+6-my);
+  arrow(c,mx+ux2*rad,my+uy2*rad,mx+ux2*(rad+Tm*fs),my+uy2*(rad+Tm*fs),css('--T'),2.5);c.fillStyle=css('--T');c.textAlign='right';c.fillText('T',mx+ux2*(rad+Tm*fs)-5,my+uy2*(rad+Tm*fs));
+  // escenario A guardado: masa fantasma en el mismo instante
+  if(A){const j=Math.min(i,A.n-1),gx=px+A.x[j]*ppm,gy=py+6+A.p.L*ppm-A.h[j]*ppm;c.globalAlpha=.55;c.strokeStyle=css('--cmp');c.setLineDash([4,4]);c.lineWidth=1.5;
+    c.beginPath();c.moveTo(px,py+6);c.lineTo(gx,gy);c.stroke();c.setLineDash([]);c.beginPath();c.arc(gx,gy,Math.max(10,Math.min(30,9*Math.cbrt(A.p.m/50))),0,7);c.stroke();
+    c.fillStyle=css('--cmp');c.textAlign='center';c.fillText('A',gx,gy+4);c.globalAlpha=1;}
+  // regla de 1 m
+  {const xr=area-34,xl=xr-ppm,yr=floorY-10;c.strokeStyle=css('--fg');c.lineWidth=2;c.beginPath();c.moveTo(xl,yr);c.lineTo(xr,yr);c.moveTo(xl,yr-4);c.lineTo(xl,yr+4);c.moveTo(xr,yr-4);c.lineTo(xr,yr+4);c.stroke();
+   c.fillStyle=css('--fg');c.textAlign='center';c.fillText('1 m',(xl+xr)/2,yr-6);}
+  // lectura fija de h y v (no se mueve con la masa, para que siempre se lea)
+  {const tx=`h = ${f(R.h[i],3)} m     v = ${f(R.v[i])} m/s`;c.font='700 13px Nunito,sans-serif';const tw=c.measureText(tx).width+18;
+   c.fillStyle=css('--panel');c.globalAlpha=.9;c.fillRect(30,top+8,tw,24);c.globalAlpha=1;c.fillStyle=css('--fg');c.textAlign='left';c.fillText(tx,39,top+25);c.font='600 12px Nunito,sans-serif';}
+  // barras de energía
+  const bx=area+12,bw=34,gap=12,by=top+20,bh=floorY-top-40;const E0=R.E0||1;
+  c.fillStyle=css('--panel');c.fillRect(area,0,barW,H);
+  [['K',R.K[i],css('--K')],['U',R.U[i],css('--U')],['E',R.E[i],css('--E')]].forEach(([n,val,col],k)=>{
+    const x=bx+k*(bw+gap),hh=bh*Math.max(0,val)/E0;
+    c.strokeStyle=css('--line');c.lineWidth=1;c.strokeRect(x,by,bw,bh);c.fillStyle=col;c.fillRect(x,by+bh-hh,bw,hh);
+    c.fillStyle=css('--fg');c.textAlign='center';c.font='700 13px Oswald,sans-serif';c.fillText(n,x+bw/2,by+bh+16);
+    c.font='600 10.5px Nunito,sans-serif';c.fillText(f(val,0),x+bw/2,by-5);});
+  c.fillStyle=css('--muted');c.font='600 10.5px Nunito,sans-serif';c.textAlign='center';c.fillText('energía (J)',bx+(3*bw+2*gap)/2,H-6);
+}
+
+/* ---------- 5. Gráficas ---------- */
+function niceMax(v){if(v<=0)return 1;const e=10**Math.floor(Math.log10(v)),n=v/e;for(const s of [1,1.2,1.5,2,2.5,3,4,5,6,8,10])if(n<=s+1e-9)return s*e;return 10*e;}
+function plot(cv,o){
+  const [c,W,H]=prep(cv);const L=52,Rm=10,T=8,B=30,w=W-L-Rm,h=H-T-B;
+  const X=v=>L+(v-o.x0)/(o.x1-o.x0)*w,Y=v=>T+h-(v-o.y0)/(o.y1-o.y0)*h;
+  c.font='11px Nunito,sans-serif';c.strokeStyle=css('--line');c.fillStyle=css('--muted');c.lineWidth=1;
+  // marcas en valores redondos (1, 2 o 5 × 10ⁿ)
+  const step=(r,n)=>{const e=10**Math.floor(Math.log10(r/n)),q=r/n/e;return (q<1.5?1:q<3.5?2:q<7.5?5:10)*e;};
+  const sy=step(o.y1-o.y0,4),sxx=step(o.x1-o.x0,6);
+  for(let yv=Math.ceil(o.y0/sy-1e-9)*sy;yv<=o.y1+1e-9;yv+=sy){const yy=Y(yv);c.beginPath();c.moveTo(L,yy);c.lineTo(L+w,yy);c.stroke();c.textAlign='right';c.fillText(+yv.toFixed(6),L-5,yy+4);}
+  for(let xv=Math.ceil(o.x0/sxx-1e-9)*sxx;xv<=o.x1+1e-9;xv+=sxx){const xx=X(xv);c.beginPath();c.moveTo(xx,T);c.lineTo(xx,T+h);c.stroke();c.textAlign='center';c.fillText(+xv.toFixed(6),xx,T+h+14);}
+  c.fillStyle=css('--fg');c.textAlign='center';c.fillText(o.xl,L+w/2,H-3);
+  c.save();c.translate(12,T+h/2);c.rotate(-Math.PI/2);c.fillText(o.yl,0,0);c.restore();
+  c.save();c.beginPath();c.rect(L,T,w,h);c.clip();
+  for(const s of o.series){c.strokeStyle=s.col;c.lineWidth=s.lw||2;c.setLineDash(s.dash||[]);c.beginPath();
+    for(let k=0;k<s.xs.length;k++){const xx=X(s.xs[k]),yy=Y(s.ys[k]);k?c.lineTo(xx,yy):c.moveTo(xx,yy);}c.stroke();}
+  c.setLineDash([]);
+  for(const m of o.marks||[]){c.fillStyle=m.col;c.beginPath();c.arc(X(m.x),Y(m.y),4.5,0,7);c.fill();}
+  if(o.cursor!=null){c.strokeStyle=css('--muted');c.setLineDash([3,3]);c.beginPath();c.moveTo(X(o.cursor),T);c.lineTo(X(o.cursor),T+h);c.stroke();c.setLineDash([]);}
+  c.restore();
+}
+function drawGraphs(){
+  const i=idx,ser=[],a=axis==='t'?'t':'x',Emax=Math.max(R.E0,A?A.E0:0);
+  if(A)[['K','--K'],['U','--U'],['E','--E']].forEach(([k,cn])=>ser.push({xs:A[a],ys:A[k],col:css('--cmp'),dash:[5,4],lw:1.4}));
+  // en "vs x" se dibuja lo recorrido hasta el instante actual; en "vs t" toda la corrida, con cursor
+  const n=axis==='t'?R.n:i+1;
+  [['K','--K'],['U','--U'],['E','--E']].forEach(([k,cn])=>ser.push({xs:R[a].slice(0,n),ys:R[k].slice(0,n),col:css(cn),lw:2.2}));
+  const xr=axis==='t'?[0,Math.max(R.t[R.n-1],A?A.t[A.n-1]:0)]:(()=>{const m=Math.max(R.p.L*Math.sin(R.th0),A?A.p.L*Math.sin(A.th0):0)*1.08||1;return [-m,m];})();
+  plot($('g1'),{x0:xr[0],x1:xr[1],y0:0,y1:niceMax(Emax*1.05),xl:axis==='t'?'t (s)':'posición horizontal x (m)',yl:'energía (J)',series:ser,
+    marks:[{x:R[a][i],y:R.K[i],col:css('--K')},{x:R[a][i],y:R.U[i],col:css('--U')},{x:R[a][i],y:R.E[i],col:css('--E')}],cursor:axis==='t'?R.t[i]:null});
+  // rapidez vs altura
+  const s2=[],th=(Rr)=>{const xs=[],ys=[];for(let k=0;k<=60;k++){const hh=Rr.p.h0*k/60;xs.push(hh);ys.push(Math.sqrt(2*Rr.p.g*(Rr.p.h0-hh)));}return {xs,ys};};
+  if(A){const t=th(A);s2.push({...t,col:css('--cmp'),dash:[5,4],lw:1.6});}
+  const t=th(R);s2.push({...t,col:css('--fg'),lw:2});
+  s2.push({xs:R.h.slice(0,i+1),ys:R.v.slice(0,i+1),col:css('--num'),dash:[2,3],lw:2.4});
+  const hmax=Math.max(R.p.h0,A?A.p.h0:0),vmax=Math.max(R.vth,A?A.vth:0);
+  plot($('g2'),{x0:0,x1:niceMax(hmax*1.02),y0:0,y1:niceMax(vmax*1.08),xl:'altura h (m)',yl:'rapidez v (m/s)',series:s2,marks:[{x:R.h[i],y:R.v[i],col:css('--num')}]});
+}
+
+/* ---------- 6. Paneles de datos ---------- */
+function eqText(){
+  const p=R.p,i=idx,v=R.v[i],h=R.h[i];
+  return `<span class="c">Energía mecánica total</span>
+E_m = K + U = ${f(R.K[i],1)} + ${f(R.U[i],1)} = ${f(R.E[i],1)} J
+<span class="c">Energía cinética</span>
+K = ½·m·v² = ½·${f(p.m,0)}·(${f(v)})² = ${f(R.K[i],1)} J
+<span class="c">Energía potencial gravitatoria</span>
+U = m·g·h = ${f(p.m,0)}·${f(p.g)}·${f(h,3)} = ${f(R.U[i],1)} J
+<span class="c">Geometría del péndulo</span>
+h = L(1 − cos θ),  x = L·sen θ
+θ₀ = arccos(1 − h₀/L) = ${f(R.th0*180/Math.PI,1)}°
+<span class="c">Ideal (b = 0): la masa m se cancela</span>
+m·g·h₀ = ½·m·v² + m·g·h
+v = √(2g(h₀ − h))
+v_máx = √(2·g·h₀) = ${f(R.vth)} m/s (sin m)
+<span class="c">Dinámica que integra la simulación (RK4, Δt = 0.001 s)</span>
+θ'' = −(g/L)·sen θ − b·θ'
+<span class="c">Periodo para ángulo pequeño</span>
+T₀ = 2π√(L/g) = ${f(R.T0,3)} s`;
+}
+function phaseOf(i){
+  if(i===0&&!playing)return 'LISTA PARA SOLTAR';
+  const d=i>0?R.h[i]-R.h[i-1]:0;
+  if(R.h[i]<0.004*R.p.h0+1e-4)return 'PUNTO MÁS BAJO: v MÁX · U MÍN';
+  if(R.v[i]<0.03*R.vth)return 'EXTREMO: v ≈ 0 · U MÁX';
+  return d<0?'BAJANDO: U se convierte en K':'SUBIENDO: K se convierte en U';
+}
+function updData(){
+  const i=idx,p=R.p,E=R.E[i]||1;
+  $('d_t').textContent=f(R.t[i])+' s';$('d_th').textContent=f(R.th[i]*180/Math.PI,1)+' °';
+  $('d_x').textContent=f(R.x[i],3)+' m';$('d_h').textContent=f(R.h[i],3)+' m';
+  $('d_v').textContent=f(R.v[i])+' m/s';$('d_a').textContent=f(R.a[i])+' m/s²';
+  $('d_K').textContent=f(R.K[i],1)+' J';$('d_U').textContent=f(R.U[i],1)+' J';
+  $('d_E').textContent=f(R.E[i],1)+' J';$('d_dE').textContent=f((R.E[i]-R.E0)/R.E0*100,3)+' %';
+  $('d_T').textContent=f(R.T[i],0)+' N';$('d_lost').textContent=f(R.E0-R.E[i],1)+' J';
+  $('d_kp').textContent=f(R.K[i]/E*100,1)+' %';$('d_up').textContent=f(R.U[i]/E*100,1)+' %';
+  $('phase').textContent=phaseOf(i);$('sceneState').textContent=phaseOf(i);
+  $('eq').innerHTML=eqText();
+  $('l_t').textContent=f(R.t[i])+' s / '+f(R.t[R.n-1])+' s';$('r_t').value=i/(R.n-1);
+}
+function updStatic(){
+  const p=R.p;
+  $('amp').textContent=`Amplitud: θ₀ = ${f(R.th0*180/Math.PI,1)}° · x₀ = ${f(p.L*Math.sin(R.th0))} m`;
+  const iT=Math.round(R.Tsim/0.01),lossCyc=isFinite(R.Tsim)&&iT<R.n?(1-R.E[iT]/R.E0)*100:NaN; // energía tras una oscilación completa (t = T)
+  $('bnote').textContent=p.b===0?'b = 0: modelo ideal, sin pérdida':`Con b = ${f(p.b)} s⁻¹ se pierde ≈ ${isFinite(lossCyc)?f(lossCyc,1):'—'} % de E en la primera oscilación`;
+  // puntos del recorrido
+  const fr=[[1,'Inicio (v = 0)'],[0.75,'¾ h₀'],[0.5,'½ h₀'],[0.25,'¼ h₀'],[0,'Punto más bajo']];
+  $('pts').innerHTML=fr.map(([q,n])=>{const r=atHeight(R,q*p.h0),vt=Math.sqrt(2*p.g*p.h0*(1-q));
+    return `<tr${q===0?' class="hl"':''}><td>${n}</td><td>${f(q*p.h0,3)}</td><td>${f(r.U,2)}</td><td>${f(r.K,2)}</td><td>${f(r.E,2)}</td><td>${f(r.v,3)}</td><td>${f(vt,3)}</td></tr>`;}).join('');
+  // comparación
+  const row=(n,X)=>X?`<tr><td>${n}</td><td>${f(X.p.m,0)}</td><td>${f(X.p.h0)}</td><td>${f(X.E0,1)}</td><td>${f(X.vm.v,3)}</td><td>${f(X.vm.K,1)}</td><td>${f(X.Tsim,3)}</td></tr>`:`<tr><td>${n}</td><td colspan="6" style="text-align:left;color:var(--muted)">sin guardar</td></tr>`;
+  let ratio='';if(A){const rv=R.vm.v/A.vm.v,rE=R.E0/A.E0;ratio=`<tr><td>B / A</td><td>${f(R.p.m/A.p.m)}×</td><td>${f(R.p.h0/A.p.h0)}×</td><td>${f(rE)}×</td><td>${f(rv,3)}×</td><td>${f(R.vm.K/A.vm.K)}×</td><td>${f(R.Tsim/A.Tsim,3)}×</td></tr>`;}
+  $('cmp').innerHTML=row('A',A)+row('B (actual)',R)+ratio;
+  $('concl').innerHTML=A?`<b>Lectura:</b> E₀ = mgh₀ cambia ${f(R.E0/A.E0)}× (proporcional a m·h₀). v máx cambia ${f(R.vm.v/A.vm.v,3)}×; la teoría predice √(h₀B/h₀A) = ${f(Math.sqrt(R.p.h0/A.p.h0),3)}×, porque v = √(2gh₀) <b>no depende de la masa</b>.`:'<b>Lectura:</b> guardá A y cambiá h₀ o m para ver cómo cambian E y v.';
+  // validación
+  const dE=R.dEmax/R.E0*100,ideal=p.b===0;
+  const pd=(t,x)=>Math.abs(t)>1e-9?f(Math.abs(x-t)/Math.abs(t)*100,2)+' %':'—';
+  const vs=R.vm.v,Eend=R.E[R.n-1];
+  const dJ=R.E0<1000?2:1; // decimales de las energías
+  const rows=[['E al final (J)',R.E0,Eend,dJ],['v máx (m/s)',R.vth,vs,3],['K máx (J)',R.E0,R.vm.K,dJ],['h donde v es máx (m)',0,R.vm.h,4],['U donde v es máx (J)',0,R.vm.U,dJ],['Periodo T (s)',R.Tth,R.Tsim,3]];
+  $('val').innerHTML=rows.map(([n,t,x,d])=>`<tr><td>${n}</td><td>${f(t,d)}</td><td>${f(x,d)}</td><td>${pd(t,x)}</td></tr>`).join('')
+    +`<tr><td>Variación máx. de E</td><td>0 %</td><td>${f(dE,ideal?5:2)} %</td><td>—</td></tr>`;
+  const vst=$('vstat');
+  if(ideal){const ok=dE<0.1;vst.textContent=ok?'✓ K + U se mantiene constante: la energía se conserva':'✗ revisar: E no se mantiene constante';vst.style.color=ok?'var(--ok)':'var(--bad)';}
+  else{vst.textContent=`Con b = ${f(p.b)} s⁻¹ la energía disminuye (caso no ideal)`;vst.style.color='var(--muted)';}
+  $('why').innerHTML=`<b>¿Por qué v aumenta al bajar y disminuye al subir?</b> La tensión es perpendicular a la velocidad y no hace trabajo; solo la gravedad lo hace: W = mg(h₁ − h₂). Al bajar W &gt; 0: U disminuye y K aumenta en la misma cantidad. Al subir W &lt; 0: K se transforma de nuevo en U. Por eso v es máxima donde h y U son mínimas, y v = 0 en los extremos, donde U es máxima.`;
+  $('cmpinfo').textContent=A?`A guardado: m = ${f(A.p.m,0)} kg, h₀ = ${f(A.p.h0)} m. El actual es B.`:'Guardá el escenario A, cambiá la altura o la masa y comparalo con el actual (B).';
+}
+function draw(){drawScene();drawGraphs();updData();}
+
+/* ---------- 7. Controles ---------- */
+function clampH0(){const mx=Math.min(3,P.L);$('r_h0').max=mx;$('n_h0').max=mx;if(P.h0>mx)P.h0=mx;$('r_h0').value=P.h0;$('n_h0').value=P.h0;}
+function rerun(){clampH0();R=simulate(P);idx=0;simT=0;playing=false;updStatic();draw();}
+keys.forEach(k=>{const r=$('r_'+k),n=$('n_'+k);
+  r.addEventListener('input',()=>{if(k==='b'&&Math.abs(+r.value-0.1)<=0.02)r.value=0.1; /* imán en b = 0.10 */P[k]=+r.value;n.value=r.value;rerun();});
+  n.addEventListener('change',()=>{let v=+n.value;if(!isFinite(v))return;v=Math.min(+n.max,Math.max(+n.min,v));P[k]=v;n.value=v;r.value=v;rerun();});});
+function setP(o){Object.assign(P,o);clampH0();keys.forEach(k=>{$('r_'+k).value=P[k];$('n_'+k).value=P[k];});rerun();}
+$('b_go').onclick=()=>{idx=0;simT=0;playing=true;last=performance.now();$('b_pause').textContent='Pausa';};
+$('b_pause').onclick=()=>{if(playing){playing=false;$('b_pause').textContent='Continuar';}else if(idx<R.n-1){playing=true;last=performance.now();$('b_pause').textContent='Pausa';}draw();};
+$('b_reset').onclick=()=>{playing=false;idx=0;simT=0;draw();};
+$('b_low').onclick=()=>{playing=false;idx=R.iv;simT=R.t[idx];$('b_pause').textContent='Continuar';draw();};
+$('b_ext').onclick=()=>{playing=false;idx=R.ie;simT=R.t[idx];$('b_pause').textContent='Continuar';draw();};
+$('r_t').addEventListener('input',e=>{playing=false;idx=Math.round(+e.target.value*(R.n-1));
+  if(Math.abs(idx-R.iv)<0.012*R.n)idx=R.iv;        // imán: la barra se detiene justo en v máx (punto más bajo)
+  else if(Math.abs(idx-R.ie)<0.012*R.n)idx=R.ie;   // y en el primer extremo (v = 0)
+  simT=R.t[idx];$('b_pause').textContent='Continuar';draw();});
+document.querySelectorAll('#speeds button').forEach(b=>b.onclick=()=>{speed=+b.dataset.s;document.querySelectorAll('#speeds button').forEach(x=>x.setAttribute('aria-pressed',x===b));});
+document.querySelectorAll('[data-ax]').forEach(b=>b.onclick=()=>{axis=b.dataset.ax;$('g1x').textContent=axis==='t'?'tiempo':'posición';document.querySelectorAll('[data-ax]').forEach(x=>x.setAttribute('aria-selected',x===b));draw();});
+$('b_save').onclick=()=>{A=R;updStatic();draw();};
+$('b_clr').onclick=()=>{A=null;updStatic();draw();};
+// Casos límite: valores por defecto y situaciones cuyo resultado físico se conoce de antemano
+const D0={m:500,h0:0.5,L:4,g:9.81,b:0};
+const pre={def:D0,small:{...D0,h0:0.05},big:{...D0,h0:2.5},loss:{...D0,b:0.05},moon:{...D0,g:1.62}};
+document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const k=b.dataset.pre;
+  if(k==='h2'||k==='m2'){if(!A)A=R;const base=A.p;setP(k==='h2'?{...base,h0:Math.min(base.h0*2,Math.min(3,base.L))}:{...base,m:Math.min(base.m*2,2000)});}
+  else setP(pre[k]);});
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='INPUT'){e.preventDefault();(playing||(idx>0&&idx<R.n-1))?$('b_pause').click():$('b_go').click();}});
+
+/* ---------- 8. Bucle de animación ---------- */
+function loop(now){
+  if(playing){simT+=Math.max(0,Math.min(0.05,(now-last)/1000))*speed;idx=Math.max(0,Math.min(R.n-1,Math.round(simT/0.01)));if(idx>=R.n-1)playing=false;draw();}
+  last=now;requestAnimationFrame(loop);
+}
+const ro=new ResizeObserver(()=>draw());
+addEventListener('resize',()=>{fit();draw();});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+fit();updStatic();['scene','g1','g2'].forEach(id=>ro.observe($(id)));draw();requestAnimationFrame(loop);
+if(document.fonts)document.fonts.ready.then(draw);
+}
+</script>
+</body></html>
